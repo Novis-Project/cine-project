@@ -1,17 +1,18 @@
 let dragging = false
 
 // Leave the DOM order to React. Preview insertion with transforms until drop.
-export function categoryDrag(event, save) {
+export function categoryDrag(event, save, card = event.currentTarget) {
   if (dragging || !event.isPrimary || event.button !== 0 || event.target.closest('.icons')) return
-  const card = event.currentTarget
   const list = card.parentElement
-  const cards = [...list.querySelectorAll(':scope > .category-card')]
+  const cards = [...list.querySelectorAll(card.matches('.kit-group') ? ':scope > .kit-group' : ':scope > .category-card')]
   if (cards.length < 2) return
   const from = cards.indexOf(card)
   const boxes = cards.map(el => el.getBoundingClientRect())
   const gap = boxes[1].top - boxes[0].bottom
   const step = boxes[from].height + gap
-  const start = event.clientY + window.scrollY
+  const panel = card.closest('.editor section')
+  const scrollY = () => window.scrollY + (panel?.scrollTop || 0)
+  const start = event.clientY + scrollY()
   const id = event.pointerId
   let y = event.clientY, target = from, frame, active = false
   const events = new AbortController()
@@ -20,7 +21,7 @@ export function categoryDrag(event, save) {
   card.setPointerCapture(id)
 
   function render() {
-    const dy = y + window.scrollY - start
+    const dy = y + scrollY() - start
     if (!active && Math.abs(dy) < 4) return
     active = true
     list.classList.add('sorting')
@@ -46,8 +47,10 @@ export function categoryDrag(event, save) {
   function tick() {
     if (!card.isConnected) return finish(false)
     if (active) {
-      const speed = y < 76 ? -10 : y > innerHeight - 90 ? 10 : 0
-      if (speed) window.scrollBy(0, speed)
+      const scroller = panel && panel.scrollHeight > panel.clientHeight ? panel : window
+      const bounds = scroller === window ? {top:0,bottom:innerHeight} : panel.getBoundingClientRect()
+      const speed = y < Math.max(bounds.top + 44, 76) ? -10 : y > Math.min(bounds.bottom - 44, innerHeight - 90) ? 10 : 0
+      if (speed) scroller.scrollBy(0, speed)
       render()
     }
     frame = requestAnimationFrame(tick)
@@ -79,9 +82,9 @@ export function categoryDrag(event, save) {
   tick()
 }
 
-export function categoryGrip(jsx, name, index, count, save) {
+export function categoryGrip(jsx, name, index, count, save, onPointerDown) {
   return jsx('button', {
-    className: 'category-grip', title: '拖动排序，或按 ↑ ↓ 移动',
+    onPointerDown, className: 'category-grip', title: '拖动排序，或按 ↑ ↓ 移动',
     'aria-label': '调整' + name + '顺序', 'aria-keyshortcuts': 'ArrowUp ArrowDown',
     onKeyDown(e) {
       if (!['ArrowUp','ArrowDown'].includes(e.key)) return
